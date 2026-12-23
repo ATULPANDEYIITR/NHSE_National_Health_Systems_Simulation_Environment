@@ -281,9 +281,6 @@ def run_scenario(scenario: ScenarioConfig) -> dict[str, Any]:
     total_arrivals = sum(row["arrivals"] for row in results)
     total_completed = sum(row["completed"] for row in results)
     total_wait = math.fsum(row["total_wait_minutes"] for row in results)
-    available_capacity = math.fsum(
-        item.capacity * scenario.simulation_hours for item in scenario.facilities
-    )
     busy_capacity_minutes = math.fsum(
         row["busy_minutes_in_window"] for row in results
     )
