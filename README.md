@@ -110,7 +110,7 @@ Run a single-facility scenario:
 ./build/nhse-cpp --hours 24 --arrival-rate 12 --service-minutes 45 --capacity 12 --seed 20261223
 ~~~
 
-On Windows, the executable is typically build\Release\nhse-cpp.exe when using a multi-configuration generator. Use --help to display supported options.
+The --capacity argument accepts a digit-only integer from 1 through 10,000; decimal or exponent notation is rejected. On Windows, the executable is typically build\Release\nhse-cpp.exe when using a multi-configuration generator. Use --help to display supported options.
 
 ## Tests and lint
 

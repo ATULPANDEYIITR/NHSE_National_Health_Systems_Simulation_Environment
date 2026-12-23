@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 - Derive bounded per-facility random seeds safely, including maximum supported scenario seeds.
 - Write report files atomically and prevent overwriting the scenario input.
 - Add regression tests for overflow, duplicate keys, oversized files, output safety, and C++ argument limits.
+- Parse C++ capacity arguments as digit-only integers to avoid floating-point rounding of decimal inputs.
 
 ## [0.1.0] - 2026-12-23
 

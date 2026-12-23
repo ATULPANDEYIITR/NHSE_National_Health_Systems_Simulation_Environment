@@ -26,6 +26,10 @@ if(BUILD_TESTING)
         COMMAND nhse-cpp --capacity 0
     )
     add_test(
+        NAME cpp_rejects_rounded_fractional_capacity
+        COMMAND nhse-cpp --capacity 2.0000000000000001
+    )
+    add_test(
         NAME cpp_rejects_excessive_expected_arrivals
         COMMAND nhse-cpp --hours 8760 --arrival-rate 1000000
     )
@@ -39,6 +43,7 @@ if(BUILD_TESTING)
     )
     set_tests_properties(
         cpp_rejects_invalid_capacity
+        cpp_rejects_rounded_fractional_capacity
         cpp_rejects_excessive_expected_arrivals
         cpp_rejects_negative_seed
         cpp_rejects_unknown_option

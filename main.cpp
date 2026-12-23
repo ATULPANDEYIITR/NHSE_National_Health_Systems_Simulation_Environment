@@ -93,8 +93,19 @@ std::uint64_t parse_seed(const std::string& value) {
 }
 
 std::size_t parse_capacity(const std::string& value) {
-    const double parsed = parse_double(value, "--capacity");
-    if (std::floor(parsed) != parsed || parsed < 1.0 || parsed > static_cast<double>(kMaxCapacity)) {
+    if (value.empty() || !std::all_of(value.begin(), value.end(), [](unsigned char character) {
+            return character >= '0' && character <= '9';
+        })) {
+        usage_error("--capacity must be an integer from 1 to 10000.");
+    }
+    std::size_t consumed = 0;
+    unsigned long long parsed = 0;
+    try {
+        parsed = std::stoull(value, &consumed);
+    } catch (const std::exception&) {
+        usage_error("--capacity must be an integer from 1 to 10000.");
+    }
+    if (consumed != value.size() || parsed < 1 || parsed > kMaxCapacity) {
         usage_error("--capacity must be an integer from 1 to 10000.");
     }
     return static_cast<std::size_t>(parsed);

@@ -3,8 +3,8 @@
 ## Current status
 
 - Scope: aggregate, synthetic, discrete-event queue and capacity simulation for independent health facilities.
-- Implemented: Python multi-facility simulation, C++17 single-facility runner, strict bounded JSON configuration, synthetic example scenario, atomic JSON reports, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
-- Hosted CI: GitHub Actions runs #1 and #2 completed successfully. The implementation commit passed Ruff lint, Python compilation, 14 Python unit/CLI tests, example scenario, CMake configure/build, and 3 CTest checks. The final documentation commit passed the same CI workflow.
+- Implemented: Python multi-facility simulation, C++17 single-facility runner, strict bounded JSON configuration, synthetic example scenario, atomic JSON reports, digit-only C++ capacity argument validation, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
+- Hosted CI: GitHub Actions runs #1, #2, and #3 completed successfully. The hardening commit passed Ruff lint, Python compilation, 19 Python unit/CLI tests, example scenario, CMake configure/build, and all 6 CTest checks. The digit-only C++ capacity parser and seventh CTest regression are in the current follow-up commit and are awaiting its hosted CI result.
 - Local verification: CMake configured and built with GCC 14.2; all 3 CTest checks passed; Python example and C++ runner produced parseable JSON reports. `git diff --check` and a common credential/private-key pattern scan passed in the local review workspace.
 - Environment limitations: Ruff and Docker are not installed in this execution environment. Hosted CI installed the pinned Ruff version successfully. Docker image build could not be run locally.
 - Runtime dependencies: no third-party Python packages are required.
