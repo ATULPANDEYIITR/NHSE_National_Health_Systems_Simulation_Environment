@@ -15,7 +15,7 @@
 - [x] Add a non-root Docker image definition for the command-line Python runner.
 - [x] Document setup, usage, configuration, architecture, deployment, and troubleshooting.
 - [x] Update changelog, environment example, ignore rules, plan, and progress records.
-- [x] Confirm GitHub Actions passes on the updated default branch through the C++ argument-hardening commit (run #4).
+- [x] Confirm GitHub Actions passes on the capacity-analysis and test-fixture commits (run #7, latest verified head 1513e84).
 - [ ] Create and push the requested `backup-before-agent` tag and a release tag.
 - [ ] Perform a fresh remote clone from the execution workspace and repeat README-only verification.
 
@@ -27,4 +27,4 @@
 4. **P3 - Delivery:** document operation, add CI, and provide a local container build.
 5. **P4 - Remote release checks:** complete hosted CI, create required tags, and perform a clean remote-clone verification.
 
-P0-P3 and hosted CI are complete through run #4. The current refinement adds common-random-number capacity sensitivity analysis, independent arrival/service streams in both implementations, total-wait and busy-minute aggregates, model-v2 reporting, and C++ JSON-report integration verification. Tag creation is blocked by the connected GitHub operation set, and a fresh shell clone is blocked by outbound DNS in the execution workspace. See `PROGRESS.md`.
+P0-P3 and hosted CI are complete through run #7. The current refinement adds common-random-number capacity sensitivity analysis, independent arrival/service streams in both implementations, total-wait and busy-minute aggregates, model-v2 reporting, and C++ JSON-report integration verification. Tag creation is blocked by the connected GitHub operation set, and a fresh shell clone is blocked by outbound DNS in the execution workspace. See `PROGRESS.md`.

@@ -4,8 +4,10 @@
 
 - Scope: aggregate, synthetic, discrete-event queue and capacity simulation for independent health facilities.
 - Implemented: Python multi-facility simulation, C++17 single-facility runner, strict bounded JSON configuration, synthetic example scenario, atomic JSON reports, digit-only C++ capacity argument validation, repeatable capacity sensitivity analysis, separate arrival/service random streams in Python and C++, total-wait and busy-minute metrics, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
-- Hosted CI: GitHub Actions run #4 for commit 163835a completed successfully: Ruff, compilation, 19 Python tests, example scenario, CMake configure/build, and all 7 CTest checks passed. The capacity-sensitivity, model-v2 metrics, independent C++ random streams, and JSON-report CI validation are in the current commit and await a new hosted run.
-- Local verification: CMake configured and built with GCC 14.2; all 3 CTest checks passed; Python example and C++ runner produced parseable JSON reports. `git diff --check` and a common credential/private-key pattern scan passed in the local review workspace.
+- Hosted CI: GitHub Actions run #7 for commit 1513e84 completed successfully: Ruff lint, Python compilation, all 26 Python unit/CLI tests, the example scenario, CMake configure/build, all 7 CTest checks, and the C++ JSON-report integration step passed.
+- Hosted test correction: an intermediate run exposed a missing `self.valid` fixture in three new sensitivity tests. Added the fixture to `SimulationTests`; the full suite then passed without skipping or weakening tests.
+- Hosted verification: C++ emits parseable JSON containing model v2, total wait, and busy-minute metrics; the CI integration assertion passed.
+- Execution-environment limitations: a separate local shell clone and Docker image build were not possible because outbound GitHub DNS and Docker are unavailable in this workspace.
 - Environment limitations: Ruff and Docker are not installed in this execution environment. Hosted CI installed the pinned Ruff version successfully. Docker image build could not be run locally.
 - Runtime dependencies: no third-party Python packages are required.
 - Deployment: no web application, server, hosting target, or deployment configuration existed. The deliverable is a command-line simulator with a Dockerfile for local container use; no live URL is available.
@@ -39,9 +41,11 @@
 
 - `9cc7f9b` - `feat: implement aggregate health systems capacity simulator`.
 - `78c8456` - `docs: record hosted validation and remaining blockers`.
-- The hardening commit adds strict JSON loading, safe per-facility seed derivation, atomic report writes, and expanded regression checks.
-- The capacity-analysis commit adds common-random-number sensitivity comparisons, model-v2 metrics, and a CI check that parses C++ JSON output.
-- The next commit adds capacity sensitivity analysis, common random streams across capacity levels, and busy-minute-based utilization aggregation.
+- `9e2c184` - `fix: harden scenario loading and report writes`.
+- `163835a` - `fix: validate C++ capacity arguments without rounding`.
+- `9b022d3` - `feat: add capacity sensitivity analysis and workload metrics`.
+- `e9cba16` - `fix: remove redundant capacity aggregation value`.
+- `1513e84` - `test: define fixture for sensitivity simulation cases`.
 
 ## Remaining blockers
 
