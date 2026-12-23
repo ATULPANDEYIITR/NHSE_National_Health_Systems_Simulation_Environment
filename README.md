@@ -42,7 +42,7 @@ Override the scenario seed without editing the configuration:
 python main.py --config examples/scenario.json --seed 42
 ~~~
 
-Without --output, the complete report is written to standard output. Successful runs return exit code 0. Invalid input or I/O errors return exit code 2 and write an error message to standard error.
+Without --output, the complete report is written to standard output. File reports are written through a temporary file in the destination directory and atomically replaced after the write completes. The CLI refuses to use the same resolved path for --config and --output, protecting the source scenario. Successful runs return exit code 0. Invalid input or I/O errors return exit code 2 and write an error message to standard error.
 
 ## Scenario configuration
 
@@ -75,7 +75,7 @@ The default file is examples/scenario.json. Each scenario contains an arrival wi
 
 The total expected demand for a scenario is capped at 100,000 arrivals. The runtime also stops a facility that exceeds 250,000 realized arrivals. These are simulator safety limits, not health-system standards.
 
-Unknown or missing fields, duplicate names, non-finite values, invalid types, and out-of-range values are rejected. Boolean values are not accepted as numbers.
+Scenario files are limited to 1 MiB. Duplicate JSON object keys are rejected at every nesting level rather than silently taking the last value. Unknown or missing fields, duplicate facility names, non-finite values, invalid types, and out-of-range values are rejected. Boolean values are not accepted as numbers.
 
 ## Understanding the report
 
@@ -122,7 +122,7 @@ ruff check main.py nhse tests
 python -m unittest discover -s tests -v
 ~~~
 
-Run the C++ build and CTest suite:
+Run the C++ build and CTest suite (including negative argument and resource-limit cases):
 
 ~~~bash
 cmake -S . -B build

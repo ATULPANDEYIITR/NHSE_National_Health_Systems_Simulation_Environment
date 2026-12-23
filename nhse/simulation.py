@@ -19,6 +19,7 @@ MAX_EXPECTED_ARRIVALS = 100_000
 MAX_SIMULATED_ARRIVALS = 250_000
 MAX_SIMULATION_HOURS = 8_760.0
 MAX_CAPACITY = 10_000
+MAX_SCENARIO_FILE_BYTES = 1_048_576
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +43,10 @@ def _number(value: Any, field: str, minimum: float, maximum: float,
             minimum_open: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"'{field}' must be a number.")
-    result = float(value)
+    try:
+        result = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise ValueError(f"'{field}' must be finite.") from exc
     if not math.isfinite(result):
         raise ValueError(f"'{field}' must be finite.")
     invalid_min = result <= minimum if minimum_open else result < minimum
@@ -118,12 +122,28 @@ def parse_scenario(raw: Any) -> ScenarioConfig:
     return ScenarioConfig(hours, seed, tuple(facilities))
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build a JSON object while rejecting duplicate keys at every nesting level."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON object key: '{key}'.")
+        result[key] = value
+    return result
+
+
 def load_scenario(path: str | Path) -> ScenarioConfig:
-    """Load a UTF-8 JSON scenario from disk and validate it."""
+    """Load a bounded UTF-8 JSON scenario from disk and validate it."""
     scenario_path = Path(path)
     try:
-        with scenario_path.open("r", encoding="utf-8") as handle:
-            raw = json.load(handle)
+        with scenario_path.open("rb") as handle:
+            raw_bytes = handle.read(MAX_SCENARIO_FILE_BYTES + 1)
+        if len(raw_bytes) > MAX_SCENARIO_FILE_BYTES:
+            raise ValueError(
+                f"Scenario file exceeds the {MAX_SCENARIO_FILE_BYTES:,}-byte size limit."
+            )
+        raw_text = raw_bytes.decode("utf-8")
+        raw = json.loads(raw_text, object_pairs_hook=_unique_json_object)
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"Invalid JSON in '{scenario_path}' at line {exc.lineno}, "
@@ -246,9 +266,11 @@ def run_scenario(scenario: ScenarioConfig) -> dict[str, Any]:
             for item in scenario.facilities
         ],
     })
+    seed_generator = random.Random(scenario.seed)
+    facility_seeds = [seed_generator.getrandbits(63) for _ in scenario.facilities]
     results = [
-        simulate_facility(item, scenario.simulation_hours, scenario.seed + index)
-        for index, item in enumerate(scenario.facilities)
+        simulate_facility(item, scenario.simulation_hours, facility_seed)
+        for item, facility_seed in zip(scenario.facilities, facility_seeds, strict=True)
     ]
     total_arrivals = sum(row["arrivals"] for row in results)
     total_completed = sum(row["completed"] for row in results)

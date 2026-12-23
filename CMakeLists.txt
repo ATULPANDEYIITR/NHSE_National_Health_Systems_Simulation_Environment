@@ -25,5 +25,23 @@ if(BUILD_TESTING)
         NAME cpp_rejects_invalid_capacity
         COMMAND nhse-cpp --capacity 0
     )
-    set_tests_properties(cpp_rejects_invalid_capacity PROPERTIES WILL_FAIL TRUE)
+    add_test(
+        NAME cpp_rejects_excessive_expected_arrivals
+        COMMAND nhse-cpp --hours 8760 --arrival-rate 1000000
+    )
+    add_test(
+        NAME cpp_rejects_negative_seed
+        COMMAND nhse-cpp --seed -1
+    )
+    add_test(
+        NAME cpp_rejects_unknown_option
+        COMMAND nhse-cpp --unknown-option value
+    )
+    set_tests_properties(
+        cpp_rejects_invalid_capacity
+        cpp_rejects_excessive_expected_arrivals
+        cpp_rejects_negative_seed
+        cpp_rejects_unknown_option
+        PROPERTIES WILL_FAIL TRUE
+    )
 endif()

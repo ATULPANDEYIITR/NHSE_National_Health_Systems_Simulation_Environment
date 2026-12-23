@@ -12,7 +12,7 @@
 - [x] Add a non-root Docker image definition for the command-line Python runner.
 - [x] Document setup, usage, configuration, architecture, deployment, and troubleshooting.
 - [x] Update changelog, environment example, ignore rules, plan, and progress records.
-- [x] Confirm GitHub Actions passes on the updated default branch (run 1, commit 9cc7f9b).
+- [x] Confirm GitHub Actions passes on the updated default branch (runs 1 and 2; feature and documentation commits).
 - [ ] Create and push the requested `backup-before-agent` tag and a release tag.
 - [ ] Perform a fresh remote clone from the execution workspace and repeat README-only verification.
 
@@ -24,4 +24,4 @@
 4. **P3 - Delivery:** document operation, add CI, and provide a local container build.
 5. **P4 - Remote release checks:** complete hosted CI, create required tags, and perform a clean remote-clone verification.
 
-P0-P3 and hosted CI are complete. Tag creation is blocked by the connected GitHub operation set, and a fresh shell clone is blocked by outbound DNS in the execution workspace. See `PROGRESS.md`.
+P0-P3 and hosted CI are complete. Follow-up hardening adds strict, bounded JSON loading; safe seed derivation; atomic report writes; and argument-boundary regression tests. Tag creation is blocked by the connected GitHub operation set, and a fresh shell clone is blocked by outbound DNS in the execution workspace. See `PROGRESS.md`.

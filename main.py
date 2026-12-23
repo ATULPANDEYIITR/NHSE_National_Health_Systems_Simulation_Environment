@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
@@ -39,9 +41,39 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_report(output_path: Path, rendered: str) -> None:
+    """Atomically write a report so an interrupted run cannot leave partial JSON."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=output_path.parent,
+            prefix=f".{output_path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+            handle.write(rendered)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, output_path)
+    except Exception:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if args.output is not None and args.output.resolve() == args.config.resolve():
+            raise ValueError("--output must not overwrite the input scenario file.")
         scenario = load_scenario(args.config)
         if args.seed is not None:
             if args.seed < 0 or args.seed > (2**63) - 1:
@@ -52,8 +84,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.output is None:
             sys.stdout.write(rendered)
         else:
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(rendered, encoding="utf-8")
+            _write_report(args.output, rendered)
             sys.stdout.write(f"Results written to {args.output}\n")
     except (OSError, ValueError, RuntimeError) as exc:
         sys.stderr.write(f"error: {exc}\n")

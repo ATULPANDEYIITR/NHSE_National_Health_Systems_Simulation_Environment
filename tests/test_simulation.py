@@ -80,6 +80,43 @@ class ScenarioTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "safety limit"):
             parse_scenario(invalid)
 
+    def test_maximum_seed_supports_multiple_facilities(self) -> None:
+        scenario = {
+            **self.valid,
+            "seed": (2**63) - 1,
+            "facilities": self.valid["facilities"] * 2,
+        }
+        scenario["facilities"][1] = {
+            **scenario["facilities"][1],
+            "name": "Second Facility",
+        }
+        report = run_scenario(parse_scenario(scenario))
+        self.assertEqual(report["summary"]["facility_count"], 2)
+        self.assertEqual(report["summary"]["total_arrivals"], report["summary"]["total_completed"])
+
+    def test_load_rejects_duplicate_json_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text(
+                '{"simulation_hours":8,"seed":1,"seed":2,"facilities":[]}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Duplicate JSON object key"):
+                load_scenario(path)
+
+    def test_load_rejects_oversized_scenario_file(self) -> None:
+        from nhse.simulation import MAX_SCENARIO_FILE_BYTES
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oversized.json"
+            path.write_bytes(b" " * (MAX_SCENARIO_FILE_BYTES + 1))
+            with self.assertRaisesRegex(ValueError, "size limit"):
+                load_scenario(path)
+
+    def test_rejects_huge_integer_without_overflow_leak(self) -> None:
+        with self.assertRaisesRegex(ValueError, "must be finite"):
+            parse_scenario({**self.valid, "simulation_hours": 10**10000})
+
     def test_loads_example_and_rejects_bad_json(self) -> None:
         self.assertEqual(len(load_scenario(EXAMPLE).facilities), 3)
         with tempfile.TemporaryDirectory() as directory:
@@ -143,6 +180,8 @@ class CommandLineTests(unittest.TestCase):
     def test_cli_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             output_path = Path(directory) / "nested" / "report.json"
+            output_path.parent.mkdir(parents=True)
+            output_path.write_text("stale report", encoding="utf-8")
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 code = main(["--config", str(EXAMPLE), "--output", str(output_path)])
@@ -152,6 +191,31 @@ class CommandLineTests(unittest.TestCase):
                 json.loads(output_path.read_text(encoding="utf-8"))["summary"]["facility_count"],
                 3,
             )
+            self.assertEqual(list(output_path.parent.glob(".*.tmp")), [])
+
+    def test_cli_refuses_to_overwrite_input_scenario(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "scenario.json"
+            original = json.dumps({
+                "simulation_hours": 1,
+                "seed": 4,
+                "facilities": [{
+                    "name": "Safe",
+                    "arrival_rate_per_hour": 0,
+                    "service_time_minutes": 30,
+                    "capacity": 1,
+                }],
+            })
+            config_path.write_text(original, encoding="utf-8")
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                code = main([
+                    "--config", str(config_path),
+                    "--output", str(config_path),
+                ])
+            self.assertEqual(code, 2)
+            self.assertEqual(config_path.read_text(encoding="utf-8"), original)
+            self.assertIn("must not overwrite", errors.getvalue())
 
     def test_cli_reports_invalid_config(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

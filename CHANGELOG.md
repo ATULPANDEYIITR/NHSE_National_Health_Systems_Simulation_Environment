@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Improved
+
+- Reject duplicate JSON object keys and scenario files larger than 1 MiB.
+- Derive bounded per-facility random seeds safely, including maximum supported scenario seeds.
+- Write report files atomically and prevent overwriting the scenario input.
+- Add regression tests for overflow, duplicate keys, oversized files, output safety, and C++ argument limits.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

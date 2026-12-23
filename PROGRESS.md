@@ -3,8 +3,8 @@
 ## Current status
 
 - Scope: aggregate, synthetic, discrete-event queue and capacity simulation for independent health facilities.
-- Implemented: Python multi-facility simulation, C++17 single-facility runner, JSON configuration, synthetic example scenario, JSON reports, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
-- Hosted CI: GitHub Actions run #1 for commit `9cc7f9bfc8541162b794e8d9168cd7dfc15328b6` completed successfully. Ruff lint, Python compilation, 14 Python unit/CLI tests, example scenario, CMake configure/build, and all 3 CTest checks passed.
+- Implemented: Python multi-facility simulation, C++17 single-facility runner, strict bounded JSON configuration, synthetic example scenario, atomic JSON reports, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
+- Hosted CI: GitHub Actions runs #1 and #2 completed successfully. The implementation commit passed Ruff lint, Python compilation, 14 Python unit/CLI tests, example scenario, CMake configure/build, and 3 CTest checks. The final documentation commit passed the same CI workflow.
 - Local verification: CMake configured and built with GCC 14.2; all 3 CTest checks passed; Python example and C++ runner produced parseable JSON reports. `git diff --check` and a common credential/private-key pattern scan passed in the local review workspace.
 - Environment limitations: Ruff and Docker are not installed in this execution environment. Hosted CI installed the pinned Ruff version successfully. Docker image build could not be run locally.
 - Runtime dependencies: no third-party Python packages are required.
@@ -38,7 +38,8 @@
 ## Commits
 
 - `9cc7f9b` - `feat: implement aggregate health systems capacity simulator`.
-- The follow-up documentation commit records the hosted verification and remaining release blockers.
+- `78c8456` - `docs: record hosted validation and remaining blockers`.
+- The hardening commit adds strict JSON loading, safe per-facility seed derivation, atomic report writes, and expanded regression checks.
 
 ## Remaining blockers
 
