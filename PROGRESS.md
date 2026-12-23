@@ -3,28 +3,29 @@
 ## Current status
 
 - Scope: aggregate, synthetic, discrete-event queue and capacity simulation for independent health facilities.
-- Implemented: Python multi-facility simulation, C++17 single-facility runner, JSON configuration, example scenario, output reports, tests, documentation, CI workflow, and Dockerfile.
-- Local validation: 19 Python tests passed; CMake configured and built with GCC 14.2; all 3 CTest checks passed; both runners produced parseable JSON reports.
-- Review checks: git diff --check passed in the local review workspace. A common credential/private-key pattern scan found no matches.
-- Environment limitations: Ruff and Docker are not installed in this execution environment. CI installs the pinned Ruff version; Docker image build could not be run locally.
+- Implemented: Python multi-facility simulation, C++17 single-facility runner, JSON configuration, synthetic example scenario, JSON reports, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
+- Hosted CI: GitHub Actions run #1 for commit `9cc7f9bfc8541162b794e8d9168cd7dfc15328b6` completed successfully. Ruff lint, Python compilation, 14 Python unit/CLI tests, example scenario, CMake configure/build, and all 3 CTest checks passed.
+- Local verification: CMake configured and built with GCC 14.2; all 3 CTest checks passed; Python example and C++ runner produced parseable JSON reports. `git diff --check` and a common credential/private-key pattern scan passed in the local review workspace.
+- Environment limitations: Ruff and Docker are not installed in this execution environment. Hosted CI installed the pinned Ruff version successfully. Docker image build could not be run locally.
 - Runtime dependencies: no third-party Python packages are required.
-- Deployment: no web application, hosting target, or deployment configuration existed. The deliverable remains a command-line simulator with a local Dockerfile; no live URL is available.
+- Deployment: no web application, server, hosting target, or deployment configuration existed. The deliverable is a command-line simulator with a Dockerfile for local container use; no live URL is available.
 
 ## Baseline inspection
 
-- Default branch: main.
-- Initial head: a2cfaeafa8cf940c3ec8c950bc9d31fd4220dff8 (Initialize project structure).
-- Initial files: .gitignore, CMakeLists.txt, README.md, main.cpp, and main.py.
+- Default branch: `main`.
+- Initial head: `a2cfaeafa8cf940c3ec8c950bc9d31fd4220dff8` (`Initialize project structure`).
+- Initial files: `.gitignore`, `CMakeLists.txt`, `README.md`, `main.cpp`, and `main.py`.
 - Baseline behavior: Python printed an initialization message; C++ printed an initialization message and built successfully.
 - No test suite, GitHub Actions workflow, docs, issues, or pull requests were present.
 - Repository permissions reported admin and push access for the connected GitHub account.
 
 ## Backup and remote access
 
-- Created backup-before-agent as a branch at the original head before code changes.
-- The requested backup-before-agent tag was not created because the connected GitHub action set exposes no tag-creation operation.
-- A local git clone attempt failed because the execution environment could not resolve github.com. A fresh remote clone and shell git push therefore could not be performed.
-- The repository API reports push permission. Remote commits will be created using the GitHub Git-data API and a non-force ref update.
+- Created `backup-before-agent` as a branch at the original head before code changes.
+- The requested `backup-before-agent` tag and release tag were not created because the connected GitHub action set exposes branch and commit operations but no tag-creation operation.
+- A local `git clone` attempt failed because the execution environment could not resolve `github.com`. A fresh shell clone and shell `git push` therefore could not be performed.
+- GitHub Actions successfully checked out the committed revision from GitHub and performed a clean hosted CI checkout.
+- Repository changes were published with GitHub Git-data API blobs, a tree, a parented commit, and a non-force fast-forward update of `main`.
 
 ## Decisions
 
@@ -34,9 +35,14 @@
 - Added a non-root Dockerfile for the one-shot CLI. No web server or hosting target exists.
 - Scenario inputs and examples use synthetic aggregate demand only. The model is explicitly not a clinical decision-support tool.
 
-## Next steps and remaining blockers
+## Commits
 
-1. Publish reviewed source and documentation to main through GitHub API commits.
-2. Inspect GitHub Actions results and repair any hosted-runner failures if possible.
-3. Create the requested backup and release tags when a tag-capable Git interface is available.
-4. Verify the committed tree from a fresh Git clone when outbound DNS/network access to GitHub is available.
+- `9cc7f9b` - `feat: implement aggregate health systems capacity simulator`.
+- The follow-up documentation commit records the hosted verification and remaining release blockers.
+
+## Remaining blockers
+
+1. Create and push the requested backup and release tags when a tag-capable Git interface is available.
+2. Perform a fresh remote clone from a network-enabled shell environment and repeat README-only verification.
+3. Build and run the Docker image in an environment with Docker installed, if a local container verification is required.
+4. Configure a hosting target only if a future requirement adds an application server; none exists in the current project scope.
