@@ -128,6 +128,18 @@ class ScenarioTests(unittest.TestCase):
 
 
 class SimulationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.valid = {
+            "simulation_hours": 8,
+            "seed": 1234,
+            "facilities": [{
+                "name": "Test Facility",
+                "arrival_rate_per_hour": 8,
+                "service_time_minutes": 30,
+                "capacity": 8,
+            }],
+        }
+
     def test_seed_reproduces_facility_result(self) -> None:
         facility = FacilityConfig("Repeatable", 10, 35, 6)
         self.assertEqual(
