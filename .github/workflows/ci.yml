@@ -47,3 +47,7 @@ jobs:
         run: cmake --build build --parallel
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
+      - name: Validate C++ JSON report
+        run: |
+          ./build/nhse-cpp --hours 8 --arrival-rate 6 --service-minutes 35 --capacity 5 --seed 42 > build/cpp-report.json
+          python -c "import json; r=json.load(open('build/cpp-report.json', encoding='utf-8')); f=r['facilities'][0]; assert r['model'].endswith('v2'); assert 'total_wait_minutes' in f; assert 'busy_minutes_in_window' in f; assert r['summary']['total_completed'] == r['summary']['total_arrivals']"

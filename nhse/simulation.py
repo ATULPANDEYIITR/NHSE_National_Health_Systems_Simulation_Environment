@@ -12,7 +12,7 @@ import random
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 MAX_FACILITIES = 100
 MAX_EXPECTED_ARRIVALS = 100_000
@@ -175,7 +175,10 @@ def simulate_facility(config: FacilityConfig, simulation_hours: float,
         raise ValueError("Expected facility arrivals exceed the safety limit of 100,000.")
 
     horizon = hours * 60.0
-    rng = random.Random(seed)
+    # Keep arrival and service streams independent. This makes arrivals identical
+    # when capacity changes, which is important for fair sensitivity comparisons.
+    arrival_rng = random.Random(seed)
+    service_rng = random.Random(seed ^ 0x9E3779B97F4A7C15)
     rate = facility.arrival_rate_per_hour / 60.0
     queue: deque[float] = deque()
     waits: list[float] = []
@@ -185,7 +188,7 @@ def simulate_facility(config: FacilityConfig, simulation_hours: float,
 
     def start_service(start: float) -> None:
         nonlocal sequence, active, busy_minutes
-        duration = rng.expovariate(1.0 / facility.service_time_minutes)
+        duration = service_rng.expovariate(1.0 / facility.service_time_minutes)
         finish = start + duration
         busy_minutes += max(0.0, min(finish, horizon) - min(start, horizon))
         sequence += 1
@@ -193,7 +196,7 @@ def simulate_facility(config: FacilityConfig, simulation_hours: float,
         active += 1
 
     if rate > 0:
-        first = rng.expovariate(rate)
+        first = arrival_rng.expovariate(rate)
         if first <= horizon:
             sequence += 1
             heapq.heappush(events, (first, 1, sequence))
@@ -213,7 +216,7 @@ def simulate_facility(config: FacilityConfig, simulation_hours: float,
             else:
                 queue.append(event_time)
                 max_queue = max(max_queue, len(queue))
-            next_arrival = event_time + rng.expovariate(rate)
+            next_arrival = event_time + arrival_rng.expovariate(rate)
             if next_arrival <= horizon:
                 sequence += 1
                 heapq.heappush(events, (next_arrival, 1, sequence))
@@ -230,7 +233,8 @@ def simulate_facility(config: FacilityConfig, simulation_hours: float,
     if completed != arrivals or len(waits) != arrivals:
         raise RuntimeError("Simulation ended before every arrival completed service.")
     waits.sort()
-    mean_wait = math.fsum(waits) / arrivals if arrivals else 0.0
+    total_wait = math.fsum(waits)
+    mean_wait = total_wait / arrivals if arrivals else 0.0
     p95_wait = waits[max(0, math.ceil(0.95 * arrivals) - 1)] if arrivals else 0.0
     waited = sum(wait > 0.0 for wait in waits)
     utilization = busy_minutes / (facility.capacity * horizon)
@@ -239,9 +243,11 @@ def simulate_facility(config: FacilityConfig, simulation_hours: float,
         "arrivals": arrivals,
         "completed": completed,
         "patients_waited": waited,
+        "total_wait_minutes": round(total_wait, 6),
         "mean_wait_minutes": round(mean_wait, 4),
         "p95_wait_minutes": round(p95_wait, 4),
         "max_queue_length": max_queue,
+        "busy_minutes_in_window": round(busy_minutes, 6),
         "capacity": facility.capacity,
         "capacity_utilization": round(min(1.0, utilization), 4),
         "throughput_per_hour": round(completed / hours, 4),
@@ -274,31 +280,120 @@ def run_scenario(scenario: ScenarioConfig) -> dict[str, Any]:
     ]
     total_arrivals = sum(row["arrivals"] for row in results)
     total_completed = sum(row["completed"] for row in results)
-    total_wait = math.fsum(row["mean_wait_minutes"] * row["arrivals"] for row in results)
+    total_wait = math.fsum(row["total_wait_minutes"] for row in results)
     available_capacity = math.fsum(
         item.capacity * scenario.simulation_hours for item in scenario.facilities
     )
-    busy_capacity = math.fsum(
-        row["capacity_utilization"] * item.capacity * scenario.simulation_hours
-        for row, item in zip(results, scenario.facilities, strict=True)
+    busy_capacity_minutes = math.fsum(
+        row["busy_minutes_in_window"] for row in results
+    )
+    available_capacity_minutes = math.fsum(
+        item.capacity * scenario.simulation_hours * 60.0
+        for item in scenario.facilities
     )
     summary = {
         "facility_count": len(results),
         "total_arrivals": total_arrivals,
         "total_completed": total_completed,
+        "total_wait_minutes": round(total_wait, 6),
         "total_patients_waited": sum(row["patients_waited"] for row in results),
         "overall_mean_wait_minutes": round(total_wait / total_arrivals, 4)
         if total_arrivals else 0.0,
-        "overall_capacity_utilization": round(busy_capacity / available_capacity, 4)
-        if available_capacity else 0.0,
+        "total_busy_minutes_in_window": round(busy_capacity_minutes, 6),
+        "overall_capacity_utilization": round(
+            busy_capacity_minutes / available_capacity_minutes, 4
+        ) if available_capacity_minutes else 0.0,
         "maximum_queue_length": max((row["max_queue_length"] for row in results), default=0),
     }
     return {
-        "model": "NHSE aggregate discrete-event model v1",
+        "model": "NHSE aggregate discrete-event model v2",
         "scenario": {
             "simulation_hours": scenario.simulation_hours,
             "seed": scenario.seed,
         },
         "summary": summary,
         "facilities": results,
+    }
+
+
+def run_capacity_sensitivity(
+    scenario: ScenarioConfig, capacity_multipliers: Sequence[float]
+) -> dict[str, Any]:
+    """Compare capacity levels using identical random streams across runs.
+
+    Every facility is scaled by the same multiplier and rounded upward to a whole
+    service position. Arrival random streams remain independent of service starts,
+    so every capacity level sees identical arrival events for a fixed scenario seed.
+    """
+    if not isinstance(scenario, ScenarioConfig):
+        raise ValueError("scenario must be a ScenarioConfig instance.")
+    validated = parse_scenario({
+        "simulation_hours": scenario.simulation_hours,
+        "seed": scenario.seed,
+        "facilities": [
+            {
+                "name": facility.name,
+                "arrival_rate_per_hour": facility.arrival_rate_per_hour,
+                "service_time_minutes": facility.service_time_minutes,
+                "capacity": facility.capacity,
+            }
+            for facility in scenario.facilities
+        ],
+    })
+    if isinstance(capacity_multipliers, (str, bytes)) or not isinstance(
+        capacity_multipliers, Sequence
+    ):
+        raise ValueError("capacity_multipliers must be a sequence of numeric values.")
+    if len(capacity_multipliers) < 2 or len(capacity_multipliers) > 12:
+        raise ValueError("Capacity sensitivity requires between 2 and 12 multipliers.")
+
+    multipliers = tuple(
+        _number(value, f"capacity_multipliers[{index}]", 0.0, 10.0, minimum_open=True)
+        for index, value in enumerate(capacity_multipliers)
+    )
+    if any(current <= previous for previous, current in zip(multipliers, multipliers[1:])):
+        raise ValueError("Capacity multipliers must be unique and strictly increasing.")
+
+    capacity_levels: list[tuple[float, tuple[FacilityConfig, ...]]] = []
+    for multiplier in multipliers:
+        scaled_facilities = tuple(
+            FacilityConfig(
+                name=facility.name,
+                arrival_rate_per_hour=facility.arrival_rate_per_hour,
+                service_time_minutes=facility.service_time_minutes,
+                capacity=max(1, math.ceil(facility.capacity * multiplier)),
+            )
+            for facility in validated.facilities
+        )
+        if any(facility.capacity > MAX_CAPACITY for facility in scaled_facilities):
+            raise ValueError(
+                f"Capacity multiplier {multiplier:g} produces a capacity above "
+                f"the per-facility limit of {MAX_CAPACITY:,}."
+            )
+        capacity_levels.append((multiplier, scaled_facilities))
+
+    levels: list[dict[str, Any]] = []
+    for multiplier, scaled_facilities in capacity_levels:
+        level_report = run_scenario(
+            ScenarioConfig(validated.simulation_hours, validated.seed, scaled_facilities)
+        )
+        levels.append({
+            "capacity_multiplier": multiplier,
+            "summary": level_report["summary"],
+            "facilities": level_report["facilities"],
+        })
+
+    return {
+        "model": "NHSE aggregate discrete-event model v2",
+        "analysis": {
+            "type": "capacity_sensitivity",
+            "randomness_method": "independent arrival and service streams with common seeds across capacity levels",
+            "capacity_rounding": "each scaled facility capacity is rounded up to the next whole service position",
+            "multipliers": list(multipliers),
+        },
+        "scenario": {
+            "simulation_hours": validated.simulation_hours,
+            "seed": validated.seed,
+        },
+        "results": levels,
     }

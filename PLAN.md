@@ -5,14 +5,17 @@
 - [x] Infer and document a narrow project scope consistent with the repository name: aggregate health-facility demand and capacity simulation.
 - [x] Provide a reproducible multi-facility Python simulator and a single-facility C++17 runner.
 - [x] Validate scenario structure, data types, numeric bounds, duplicate names, and simulation size.
-- [x] Report arrivals, completions, waiting-time statistics, queue peaks, utilization, throughput, and drain time.
+- [x] Report arrivals, completions, waiting-time statistics, queue peaks, busy minutes, utilization, throughput, and drain time.
+- [x] Provide reproducible capacity sensitivity analysis using common arrival events across capacity levels.
+- [x] Report total wait and busy service minutes, with weighted scenario-level aggregates.
+- [x] Validate that the C++ executable emits parseable JSON with required summary and facility metrics in CI.
 - [x] Include synthetic example configuration and responsible-use/model assumptions documentation.
 - [x] Add Python unit and CLI tests plus C++ build/CTest checks.
 - [x] Add GitHub Actions CI for Python and C++ validation.
 - [x] Add a non-root Docker image definition for the command-line Python runner.
 - [x] Document setup, usage, configuration, architecture, deployment, and troubleshooting.
 - [x] Update changelog, environment example, ignore rules, plan, and progress records.
-- [x] Confirm GitHub Actions passes on the updated default branch (runs 1 and 2; feature and documentation commits).
+- [x] Confirm GitHub Actions passes on the updated default branch through the C++ argument-hardening commit (run #4).
 - [ ] Create and push the requested `backup-before-agent` tag and a release tag.
 - [ ] Perform a fresh remote clone from the execution workspace and repeat README-only verification.
 
@@ -24,4 +27,4 @@
 4. **P3 - Delivery:** document operation, add CI, and provide a local container build.
 5. **P4 - Remote release checks:** complete hosted CI, create required tags, and perform a clean remote-clone verification.
 
-P0-P3 and hosted CI are complete. Follow-up hardening adds strict, bounded JSON loading; safe seed derivation; atomic report writes; and argument-boundary regression tests. Tag creation is blocked by the connected GitHub operation set, and a fresh shell clone is blocked by outbound DNS in the execution workspace. See `PROGRESS.md`.
+P0-P3 and hosted CI are complete through run #4. The current refinement adds common-random-number capacity sensitivity analysis, independent arrival/service streams in both implementations, total-wait and busy-minute aggregates, model-v2 reporting, and C++ JSON-report integration verification. Tag creation is blocked by the connected GitHub operation set, and a fresh shell clone is blocked by outbound DNS in the execution workspace. See `PROGRESS.md`.

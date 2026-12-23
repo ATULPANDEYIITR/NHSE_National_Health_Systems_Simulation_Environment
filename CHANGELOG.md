@@ -11,6 +11,11 @@ All notable changes to this project are documented here.
 - Write report files atomically and prevent overwriting the scenario input.
 - Add regression tests for overflow, duplicate keys, oversized files, output safety, and C++ argument limits.
 - Parse C++ capacity arguments as digit-only integers to avoid floating-point rounding of decimal inputs.
+- Add reproducible capacity sensitivity analysis with common arrival events across capacity levels.
+- Separate Python arrival and service random streams for fair capacity comparisons.
+- Report total waiting minutes and busy service minutes; calculate scenario mean wait and utilization from summed workload totals.
+- Add capacity-sensitivity output and cross-language JSON-report validation in CI.
+- Version the simulation report as model v2 with separate seeded arrival and service streams.
 
 ## [0.1.0] - 2026-12-23
 

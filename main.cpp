@@ -49,9 +49,11 @@ struct Metrics {
     std::size_t arrivals = 0;
     std::size_t completed = 0;
     std::size_t patients_waited = 0;
+    double total_wait_minutes = 0.0;
     double mean_wait_minutes = 0.0;
     double p95_wait_minutes = 0.0;
     std::size_t max_queue_length = 0;
+    double busy_minutes_in_window = 0.0;
     double capacity_utilization = 0.0;
     double throughput_per_hour = 0.0;
     double drain_time_minutes = 0.0;
@@ -172,7 +174,8 @@ Metrics simulate(const Options& options) {
         return metrics;
     }
 
-    std::mt19937_64 engine(options.seed);
+    std::mt19937_64 arrival_engine(options.seed);
+    std::mt19937_64 service_engine(options.seed ^ 0x9E3779B97F4A7C15ULL);
     std::exponential_distribution<double> arrival_distribution(options.arrival_rate_per_hour / 60.0);
     std::exponential_distribution<double> service_distribution(1.0 / options.service_time_minutes);
     std::priority_queue<Event, std::vector<Event>, EventLater> events;
@@ -185,7 +188,7 @@ Metrics simulate(const Options& options) {
     double latest_completion = 0.0;
 
     auto start_service = [&](double start_time) {
-        const double completion_time = start_time + service_distribution(engine);
+        const double completion_time = start_time + service_distribution(service_engine);
         busy_time_minutes += std::max(
             0.0,
             std::min(completion_time, horizon_minutes) - std::min(start_time, horizon_minutes));
@@ -193,7 +196,7 @@ Metrics simulate(const Options& options) {
         ++active_services;
     };
 
-    const double first_arrival = arrival_distribution(engine);
+    const double first_arrival = arrival_distribution(arrival_engine);
     if (first_arrival <= horizon_minutes) {
         events.push(Event{first_arrival, 1, ++sequence});
     }
@@ -213,7 +216,7 @@ Metrics simulate(const Options& options) {
                 waiting_queue.push_back(event.time);
                 metrics.max_queue_length = std::max(metrics.max_queue_length, waiting_queue.size());
             }
-            const double next_arrival = event.time + arrival_distribution(engine);
+            const double next_arrival = event.time + arrival_distribution(arrival_engine);
             if (next_arrival <= horizon_minutes) {
                 events.push(Event{next_arrival, 1, ++sequence});
             }
@@ -242,11 +245,13 @@ Metrics simulate(const Options& options) {
         for (const double wait : wait_times) {
             total_wait += wait;
         }
+        metrics.total_wait_minutes = total_wait;
         metrics.mean_wait_minutes = total_wait / static_cast<double>(wait_times.size());
         std::sort(wait_times.begin(), wait_times.end());
         const std::size_t p95_index = static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(wait_times.size()))) - 1;
         metrics.p95_wait_minutes = wait_times[p95_index];
     }
+    metrics.busy_minutes_in_window = busy_time_minutes;
     metrics.capacity_utilization = std::min(
         1.0, busy_time_minutes / (static_cast<double>(options.capacity) * horizon_minutes));
     metrics.throughput_per_hour = static_cast<double>(metrics.completed) / options.hours;
@@ -257,21 +262,25 @@ Metrics simulate(const Options& options) {
 void print_report(const Options& options, const Metrics& metrics) {
     std::cout << std::fixed << std::setprecision(4)
               << "{\n"
-              << "  \"model\": \"NHSE aggregate discrete-event model v1\",\n"
+              << "  \"model\": \"NHSE aggregate discrete-event model v2\",\n"
               << "  \"scenario\": {\"simulation_hours\": " << options.hours
               << ", \"seed\": " << options.seed << "},\n"
               << "  \"summary\": {\"facility_count\": 1, \"total_arrivals\": " << metrics.arrivals
               << ", \"total_completed\": " << metrics.completed
               << ", \"total_patients_waited\": " << metrics.patients_waited
               << ", \"overall_mean_wait_minutes\": " << metrics.mean_wait_minutes
+              << ", \"total_wait_minutes\": " << metrics.total_wait_minutes
               << ", \"overall_capacity_utilization\": " << metrics.capacity_utilization
+              << ", \"total_busy_minutes_in_window\": " << metrics.busy_minutes_in_window
               << ", \"maximum_queue_length\": " << metrics.max_queue_length << "},\n"
               << "  \"facilities\": [{\"name\": \"default\", \"arrivals\": " << metrics.arrivals
               << ", \"completed\": " << metrics.completed
               << ", \"patients_waited\": " << metrics.patients_waited
+              << ", \"total_wait_minutes\": " << metrics.total_wait_minutes
               << ", \"mean_wait_minutes\": " << metrics.mean_wait_minutes
               << ", \"p95_wait_minutes\": " << metrics.p95_wait_minutes
               << ", \"max_queue_length\": " << metrics.max_queue_length
+              << ", \"busy_minutes_in_window\": " << metrics.busy_minutes_in_window
               << ", \"capacity\": " << options.capacity
               << ", \"capacity_utilization\": " << metrics.capacity_utilization
               << ", \"throughput_per_hour\": " << metrics.throughput_per_hour

@@ -11,9 +11,20 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
 
-from nhse.simulation import load_scenario, run_scenario
+from nhse.simulation import load_scenario, run_capacity_sensitivity, run_scenario
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "examples" / "scenario.json"
+
+
+
+def _parse_capacity_multipliers(value: str) -> tuple[float, ...]:
+    """Parse a comma-separated list of capacity multipliers."""
+    try:
+        return tuple(float(part.strip()) for part in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "capacity multipliers must be comma-separated numbers."
+        ) from exc
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -31,6 +42,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Override the scenario seed for a reproducible run.",
+    )
+    parser.add_argument(
+        "--capacity-multipliers",
+        type=_parse_capacity_multipliers,
+        default=None,
+        metavar="LIST",
+        help="Run a capacity sensitivity analysis, e.g. 0.5,1,1.5,2.",
     )
     parser.add_argument(
         "--output",
@@ -79,7 +97,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.seed < 0 or args.seed > (2**63) - 1:
                 raise ValueError("--seed must be between 0 and 9223372036854775807.")
             scenario = replace(scenario, seed=args.seed)
-        report = run_scenario(scenario)
+        if args.capacity_multipliers is None:
+            report = run_scenario(scenario)
+        else:
+            report = run_capacity_sensitivity(scenario, args.capacity_multipliers)
         rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
         if args.output is None:
             sys.stdout.write(rendered)

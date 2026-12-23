@@ -15,6 +15,7 @@ from nhse.simulation import (
     parse_scenario,
     run_scenario,
     simulate_facility,
+    run_capacity_sensitivity,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -168,6 +169,80 @@ class SimulationTests(unittest.TestCase):
         )
 
 
+    def test_capacity_changes_do_not_change_arrival_events(self) -> None:
+        low = simulate_facility(FacilityConfig("Stable", 18, 42, 1), 24, 987)
+        high = simulate_facility(FacilityConfig("Stable", 18, 42, 20), 24, 987)
+        self.assertEqual(low["arrivals"], high["arrivals"])
+
+    def test_capacity_sensitivity_preserves_arrivals_and_scales_capacity(self) -> None:
+        scenario = parse_scenario(self.valid)
+        report = run_capacity_sensitivity(scenario, (0.5, 1.0, 1.5))
+        self.assertEqual(report["analysis"]["type"], "capacity_sensitivity")
+        self.assertEqual(len(report["results"]), 3)
+        arrivals_by_level = [
+            [facility["arrivals"] for facility in level["facilities"]]
+            for level in report["results"]
+        ]
+        self.assertEqual(arrivals_by_level[0], arrivals_by_level[1])
+        self.assertEqual(arrivals_by_level[1], arrivals_by_level[2])
+        self.assertEqual(
+            [facility["capacity"] for facility in report["results"][0]["facilities"]],
+            [4],
+        )
+        self.assertEqual(
+            [facility["capacity"] for facility in report["results"][2]["facilities"]],
+            [12],
+        )
+
+    def test_capacity_sensitivity_rejects_unsorted_and_excessive_levels(self) -> None:
+        scenario = parse_scenario(self.valid)
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            run_capacity_sensitivity(scenario, (1.0, 0.5))
+        with self.assertRaisesRegex(ValueError, "between 2 and 12"):
+            run_capacity_sensitivity(scenario, (1.0,))
+
+    def test_capacity_sensitivity_rejects_capacity_overflow(self) -> None:
+        scenario = parse_scenario({
+            **self.valid,
+            "facilities": [{
+                **self.valid["facilities"][0],
+                "capacity": 10_000,
+            }],
+        })
+        with self.assertRaisesRegex(ValueError, "above the per-facility limit"):
+            run_capacity_sensitivity(scenario, (1.0, 1.1))
+
+    def test_total_wait_summary_uses_facility_totals(self) -> None:
+        report = run_scenario(load_scenario(EXAMPLE))
+        facility_total = sum(
+            item["total_wait_minutes"] for item in report["facilities"]
+        )
+        self.assertEqual(
+            report["summary"]["total_wait_minutes"],
+            round(facility_total, 6),
+        )
+        total_arrivals = report["summary"]["total_arrivals"]
+        expected_mean = round(facility_total / total_arrivals, 4) if total_arrivals else 0.0
+        self.assertEqual(report["summary"]["overall_mean_wait_minutes"], expected_mean)
+
+    def test_busy_minutes_drive_exact_overall_utilization(self) -> None:
+        report = run_scenario(load_scenario(EXAMPLE))
+        total_busy = sum(
+            row["busy_minutes_in_window"] for row in report["facilities"]
+        )
+        total_capacity_minutes = sum(
+            row["capacity"] * report["scenario"]["simulation_hours"] * 60
+            for row in report["facilities"]
+        )
+        self.assertAlmostEqual(
+            report["summary"]["overall_capacity_utilization"],
+            round(total_busy / total_capacity_minutes, 4),
+        )
+        self.assertEqual(
+            report["summary"]["total_busy_minutes_in_window"],
+            round(total_busy, 6),
+        )
+
 class CommandLineTests(unittest.TestCase):
     def test_cli_emits_valid_json(self) -> None:
         output = io.StringIO()
@@ -176,6 +251,18 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(code, 0)
         report = json.loads(output.getvalue())
         self.assertEqual(report["scenario"]["seed"], 42)
+
+    def test_cli_emits_capacity_sensitivity_report(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main([
+                "--config", str(EXAMPLE),
+                "--capacity-multipliers", "0.5,1,1.5",
+            ])
+        self.assertEqual(code, 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["analysis"]["type"], "capacity_sensitivity")
+        self.assertEqual(len(report["results"]), 3)
 
     def test_cli_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

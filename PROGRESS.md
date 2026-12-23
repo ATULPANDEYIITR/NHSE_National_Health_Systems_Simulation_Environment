@@ -3,8 +3,8 @@
 ## Current status
 
 - Scope: aggregate, synthetic, discrete-event queue and capacity simulation for independent health facilities.
-- Implemented: Python multi-facility simulation, C++17 single-facility runner, strict bounded JSON configuration, synthetic example scenario, atomic JSON reports, digit-only C++ capacity argument validation, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
-- Hosted CI: GitHub Actions runs #1, #2, and #3 completed successfully. The hardening commit passed Ruff lint, Python compilation, 19 Python unit/CLI tests, example scenario, CMake configure/build, and all 6 CTest checks. The digit-only C++ capacity parser and seventh CTest regression are in the current follow-up commit and are awaiting its hosted CI result.
+- Implemented: Python multi-facility simulation, C++17 single-facility runner, strict bounded JSON configuration, synthetic example scenario, atomic JSON reports, digit-only C++ capacity argument validation, repeatable capacity sensitivity analysis, separate arrival/service random streams in Python and C++, total-wait and busy-minute metrics, tests, README, model assumptions, changelog, plan, CI workflow, and Dockerfile.
+- Hosted CI: GitHub Actions run #4 for commit 163835a completed successfully: Ruff, compilation, 19 Python tests, example scenario, CMake configure/build, and all 7 CTest checks passed. The capacity-sensitivity, model-v2 metrics, independent C++ random streams, and JSON-report CI validation are in the current commit and await a new hosted run.
 - Local verification: CMake configured and built with GCC 14.2; all 3 CTest checks passed; Python example and C++ runner produced parseable JSON reports. `git diff --check` and a common credential/private-key pattern scan passed in the local review workspace.
 - Environment limitations: Ruff and Docker are not installed in this execution environment. Hosted CI installed the pinned Ruff version successfully. Docker image build could not be run locally.
 - Runtime dependencies: no third-party Python packages are required.
@@ -40,6 +40,8 @@
 - `9cc7f9b` - `feat: implement aggregate health systems capacity simulator`.
 - `78c8456` - `docs: record hosted validation and remaining blockers`.
 - The hardening commit adds strict JSON loading, safe per-facility seed derivation, atomic report writes, and expanded regression checks.
+- The capacity-analysis commit adds common-random-number sensitivity comparisons, model-v2 metrics, and a CI check that parses C++ JSON output.
+- The next commit adds capacity sensitivity analysis, common random streams across capacity levels, and busy-minute-based utilization aggregation.
 
 ## Remaining blockers
 

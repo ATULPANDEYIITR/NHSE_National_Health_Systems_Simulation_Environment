@@ -10,8 +10,9 @@ The Python runner accepts a multi-facility JSON scenario. A standalone C++17 run
 
 - Discrete-event simulation of independent health facilities.
 - Poisson arrivals, exponentially distributed service durations, FIFO waiting queues, and configurable parallel capacity.
-- Reproducible runs with an explicit random seed.
-- Mean and 95th-percentile waiting time, patients who waited, peak queue, capacity utilization, throughput, and post-window drain time.
+- Reproducible runs with independent arrival and service random streams.
+- Capacity sensitivity analysis using common arrival events across capacity levels.
+- Mean and 95th-percentile waiting time, patients who waited, peak queue, busy minutes, capacity utilization, throughput, and post-window drain time.
 - Strict JSON validation, bounded scenario size, actionable CLI errors, and JSON reports.
 - Python unit/CLI tests, C++17 build checks, CTest, and GitHub Actions CI.
 - Non-root Docker image for the Python command-line runner.
@@ -41,6 +42,14 @@ Override the scenario seed without editing the configuration:
 ~~~bash
 python main.py --config examples/scenario.json --seed 42
 ~~~
+
+Compare facility capacity at 50%, 100%, 150%, and 200% of the configured level:
+
+~~~bash
+python main.py --config examples/scenario.json --capacity-multipliers 0.5,1,1.5,2 --output reports/capacity-sensitivity.json
+~~~
+
+Capacity multipliers must be strictly increasing, with 2 to 12 values from greater than 0 through 10. Each facility's scaled capacity is rounded up to the next whole service position and must remain at or below 10,000. The analysis uses the same seeded arrival and service streams across levels so capacity changes do not change the generated arrival events. The report contains one summary and one facility-result set for every multiplier; it is intended for side-by-side scenario comparison, not as a statistical confidence interval.
 
 Without --output, the complete report is written to standard output. File reports are written through a temporary file in the destination directory and atomically replaced after the write completes. The CLI refuses to use the same resolved path for --config and --output, protecting the source scenario. Successful runs return exit code 0. Invalid input or I/O errors return exit code 2 and write an error message to standard error.
 
@@ -86,14 +95,16 @@ The Python runner returns a model identifier, the input scenario, an overall sum
 | arrivals | Synthetic arrivals during the configured arrival window |
 | completed | Arrivals whose simulated service completed, including the drain period |
 | patients_waited | Arrivals with a queue wait greater than zero |
+| total_wait_minutes | Sum of all queue waiting time for the facility |
 | mean_wait_minutes | Average queue wait across all arrivals, including zero waits |
 | p95_wait_minutes | Nearest-rank 95th percentile of queue wait |
 | max_queue_length | Largest number of arrivals waiting at one time |
+| busy_minutes_in_window | Total service minutes overlapping the configured arrival window |
 | capacity_utilization | Service busy time inside the arrival window divided by available capacity time |
 | throughput_per_hour | Completed services divided by configured simulation hours |
 | drain_time_minutes | Time after the arrival window needed to finish queued and active services |
 
-New arrivals stop at the end of the configured window. Existing demand is then drained so every generated arrival has a completed service record. Utilization counts only service time inside the arrival window; drain time is reported separately.
+The scenario summary includes total_wait_minutes, total_busy_minutes_in_window, and overall_capacity_utilization. Overall mean wait is calculated from summed total wait divided by summed arrivals. Overall utilization is computed from summed busy minutes divided by the summed capacity-minutes across facilities, rather than by averaging facility percentages. New arrivals stop at the end of the configured window. Existing demand is then drained so every generated arrival has a completed service record. Utilization counts only service time inside the arrival window; drain time is reported separately.
 
 ## C++17 runner
 
@@ -110,7 +121,7 @@ Run a single-facility scenario:
 ./build/nhse-cpp --hours 24 --arrival-rate 12 --service-minutes 45 --capacity 12 --seed 20261223
 ~~~
 
-The --capacity argument accepts a digit-only integer from 1 through 10,000; decimal or exponent notation is rejected. On Windows, the executable is typically build\Release\nhse-cpp.exe when using a multi-configuration generator. Use --help to display supported options.
+The --capacity argument accepts a digit-only integer from 1 through 10,000; decimal or exponent notation is rejected. Both Python and C++ use separate seeded random streams for arrivals and service durations; exact numeric outputs can still differ because their standard random-number generators differ. On Windows, the executable is typically build\Release\nhse-cpp.exe when using a multi-configuration generator. Use --help to display supported options.
 
 ## Tests and lint
 
@@ -158,8 +169,8 @@ The container runs as a non-root user. It is a one-shot command-line runner; it 
 
 ## Architecture
 
-- main.py: command-line entry point, config loading, and JSON output.
-- nhse/simulation.py: scenario validation, seeded event generation, FIFO service queues, and facility/scenario metrics.
+- main.py: command-line entry point, config loading, standard simulation, capacity sensitivity analysis, and JSON output.
+- nhse/simulation.py: scenario validation, independent seeded event streams, FIFO service queues, sensitivity analysis, and facility/scenario metrics.
 - main.cpp: standalone C++17 single-facility event simulator.
 - examples/scenario.json: synthetic multi-facility input.
 - tests/: Python unit and CLI tests.
