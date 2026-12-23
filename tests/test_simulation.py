@@ -1,0 +1,168 @@
+"""Tests for the NHSE aggregate discrete-event simulator."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from main import main
+from nhse.simulation import (
+    FacilityConfig,
+    load_scenario,
+    parse_scenario,
+    run_scenario,
+    simulate_facility,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples" / "scenario.json"
+
+
+class ScenarioTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.valid = {
+            "simulation_hours": 8,
+            "seed": 1234,
+            "facilities": [{
+                "name": "Test Facility",
+                "arrival_rate_per_hour": 8,
+                "service_time_minutes": 30,
+                "capacity": 8,
+            }],
+        }
+
+    def test_parses_valid_scenario(self) -> None:
+        parsed = parse_scenario(self.valid)
+        self.assertEqual(parsed.simulation_hours, 8.0)
+        self.assertEqual(parsed.seed, 1234)
+        self.assertEqual(parsed.facilities[0].name, "Test Facility")
+
+    def test_rejects_missing_and_unknown_fields(self) -> None:
+        with self.assertRaisesRegex(ValueError, "missing required field"):
+            parse_scenario({"simulation_hours": 8, "seed": 1})
+        with self.assertRaisesRegex(ValueError, "unknown field"):
+            parse_scenario({**self.valid, "unexpected": True})
+
+    def test_rejects_boolean_and_nonfinite_numbers(self) -> None:
+        with self.assertRaisesRegex(ValueError, "must be a number"):
+            parse_scenario({**self.valid, "simulation_hours": True})
+        with self.assertRaisesRegex(ValueError, "must be finite"):
+            parse_scenario({**self.valid, "simulation_hours": float("nan")})
+
+    def test_rejects_duplicate_names_and_invalid_capacity(self) -> None:
+        duplicate = {
+            **self.valid,
+            "facilities": self.valid["facilities"] + [
+                {**self.valid["facilities"][0], "name": "test facility"}
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "must be unique"):
+            parse_scenario(duplicate)
+        invalid = {
+            **self.valid,
+            "facilities": [{**self.valid["facilities"][0], "capacity": 0}],
+        }
+        with self.assertRaisesRegex(ValueError, "between 1 and"):
+            parse_scenario(invalid)
+
+    def test_rejects_excessive_expected_demand(self) -> None:
+        invalid = {
+            **self.valid,
+            "simulation_hours": 8760,
+            "facilities": [{
+                **self.valid["facilities"][0],
+                "arrival_rate_per_hour": 100,
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "safety limit"):
+            parse_scenario(invalid)
+
+    def test_loads_example_and_rejects_bad_json(self) -> None:
+        self.assertEqual(len(load_scenario(EXAMPLE).facilities), 3)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.json"
+            path.write_text("{not-json", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid JSON"):
+                load_scenario(path)
+
+
+class SimulationTests(unittest.TestCase):
+    def test_seed_reproduces_facility_result(self) -> None:
+        facility = FacilityConfig("Repeatable", 10, 35, 6)
+        self.assertEqual(
+            simulate_facility(facility, 24, 77),
+            simulate_facility(facility, 24, 77),
+        )
+
+    def test_zero_arrivals_have_zero_metrics(self) -> None:
+        result = simulate_facility(FacilityConfig("Quiet", 0, 45, 3), 24, 12)
+        self.assertEqual(result["arrivals"], 0)
+        self.assertEqual(result["completed"], 0)
+        self.assertEqual(result["capacity_utilization"], 0.0)
+        self.assertEqual(result["mean_wait_minutes"], 0.0)
+
+    def test_capacity_prevents_queueing(self) -> None:
+        result = simulate_facility(FacilityConfig("Large", 2, 30, 1000), 8, 123)
+        self.assertGreater(result["arrivals"], 0)
+        self.assertEqual(result["patients_waited"], 0)
+        self.assertEqual(result["max_queue_length"], 0)
+
+    def test_overload_queues_then_drains_every_arrival(self) -> None:
+        result = simulate_facility(FacilityConfig("Busy", 60, 60, 1), 8, 123)
+        self.assertGreater(result["patients_waited"], 0)
+        self.assertGreater(result["max_queue_length"], 0)
+        self.assertEqual(result["arrivals"], result["completed"])
+        self.assertGreaterEqual(result["drain_time_minutes"], 0.0)
+        self.assertLessEqual(result["capacity_utilization"], 1.0)
+
+    def test_report_totals_match_facility_rows(self) -> None:
+        report = run_scenario(load_scenario(EXAMPLE))
+        self.assertEqual(report["summary"]["facility_count"], 3)
+        self.assertEqual(
+            report["summary"]["total_arrivals"],
+            sum(item["arrivals"] for item in report["facilities"]),
+        )
+        self.assertEqual(
+            report["summary"]["total_completed"],
+            report["summary"]["total_arrivals"],
+        )
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_cli_emits_valid_json(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(["--config", str(EXAMPLE), "--seed", "42"])
+        self.assertEqual(code, 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["scenario"]["seed"], 42)
+
+    def test_cli_writes_output_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = Path(directory) / "nested" / "report.json"
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = main(["--config", str(EXAMPLE), "--output", str(output_path)])
+            self.assertEqual(code, 0)
+            self.assertTrue(output_path.is_file())
+            self.assertEqual(
+                json.loads(output_path.read_text(encoding="utf-8"))["summary"]["facility_count"],
+                3,
+            )
+
+    def test_cli_reports_invalid_config(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            invalid = Path(directory) / "invalid.json"
+            invalid.write_text("{}", encoding="utf-8")
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                code = main(["--config", str(invalid)])
+            self.assertEqual(code, 2)
+            self.assertIn("error:", errors.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

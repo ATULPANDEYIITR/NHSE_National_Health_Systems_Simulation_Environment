@@ -1,0 +1,24 @@
+{
+  "simulation_hours": 24,
+  "seed": 20261223,
+  "facilities": [
+    {
+      "name": "Urban General Hospital",
+      "arrival_rate_per_hour": 12,
+      "service_time_minutes": 45,
+      "capacity": 12
+    },
+    {
+      "name": "District Hospital",
+      "arrival_rate_per_hour": 6,
+      "service_time_minutes": 55,
+      "capacity": 7
+    },
+    {
+      "name": "Community Health Centre",
+      "arrival_rate_per_hour": 2,
+      "service_time_minutes": 35,
+      "capacity": 3
+    }
+  ]
+}
