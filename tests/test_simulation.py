@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from main import main
+from nhse.monte_carlo import run_monte_carlo
 from nhse.simulation import (
     FacilityConfig,
     load_scenario,
@@ -255,6 +256,81 @@ class SimulationTests(unittest.TestCase):
             round(total_busy, 6),
         )
 
+class MonteCarloTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.scenario = parse_scenario({
+            "simulation_hours": 4,
+            "seed": 1234,
+            "facilities": [{
+                "name": "Replication Facility",
+                "arrival_rate_per_hour": 7,
+                "service_time_minutes": 25,
+                "capacity": 5,
+            }],
+        })
+
+    def test_replications_are_reproducible_and_use_distinct_seeds(self) -> None:
+        first = run_monte_carlo(self.scenario, 5)
+        second = run_monte_carlo(self.scenario, 5)
+        self.assertEqual(first, second)
+        self.assertEqual(
+            [run["seed"] for run in first["runs"]],
+            [1234, 1235, 1236, 1237, 1238],
+        )
+        self.assertEqual(first["analysis"]["type"], "monte_carlo")
+        self.assertEqual(first["analysis"]["replication_count"], 5)
+
+    def test_metric_distributions_are_ordered_and_complete(self) -> None:
+        report = run_monte_carlo(self.scenario, 6)
+        self.assertIn("overall_mean_wait_minutes", report["statistics"])
+        for distribution in report["statistics"].values():
+            self.assertLessEqual(distribution["minimum"], distribution["p05"])
+            self.assertLessEqual(distribution["p05"], distribution["median"])
+            self.assertLessEqual(distribution["median"], distribution["p95"])
+            self.assertLessEqual(distribution["p95"], distribution["maximum"])
+            self.assertGreaterEqual(distribution["sample_std_dev"], 0.0)
+        self.assertIn("not a confidence interval", report["analysis"]["interpretation"])
+
+    def test_seed_schedule_wraps_at_supported_seed_limit(self) -> None:
+        scenario = parse_scenario({
+            "simulation_hours": 1,
+            "seed": (2**63) - 1,
+            "facilities": [{
+                "name": "Wrap Test",
+                "arrival_rate_per_hour": 0,
+                "service_time_minutes": 30,
+                "capacity": 1,
+            }],
+        })
+        report = run_monte_carlo(scenario, 3)
+        self.assertEqual(
+            [run["seed"] for run in report["runs"]],
+            [(2**63) - 1, 0, 1],
+        )
+
+    def test_rejects_invalid_replication_counts(self) -> None:
+        with self.assertRaisesRegex(ValueError, "between 2 and 100"):
+            run_monte_carlo(self.scenario, 1)
+        with self.assertRaisesRegex(ValueError, "between 2 and 100"):
+            run_monte_carlo(self.scenario, 101)
+        with self.assertRaisesRegex(ValueError, "must be an integer"):
+            run_monte_carlo(self.scenario, True)
+
+    def test_rejects_excessive_total_expected_arrivals(self) -> None:
+        high_demand = parse_scenario({
+            "simulation_hours": 8,
+            "seed": 1,
+            "facilities": [{
+                "name": "High Demand",
+                "arrival_rate_per_hour": 5000,
+                "service_time_minutes": 10,
+                "capacity": 1000,
+            }],
+        })
+        with self.assertRaisesRegex(ValueError, "total expected-arrival safety limit"):
+            run_monte_carlo(high_demand, 26)
+
+
 class CommandLineTests(unittest.TestCase):
     def test_cli_emits_valid_json(self) -> None:
         output = io.StringIO()
@@ -275,6 +351,31 @@ class CommandLineTests(unittest.TestCase):
         report = json.loads(output.getvalue())
         self.assertEqual(report["analysis"]["type"], "capacity_sensitivity")
         self.assertEqual(len(report["results"]), 3)
+
+    def test_cli_emits_monte_carlo_report(self) -> None:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main([
+                "--config", str(EXAMPLE),
+                "--monte-carlo-replications", "3",
+                "--seed", "42",
+            ])
+        self.assertEqual(code, 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["analysis"]["type"], "monte_carlo")
+        self.assertEqual(report["scenario"]["base_seed"], 42)
+        self.assertEqual(len(report["runs"]), 3)
+
+    def test_cli_rejects_combined_analysis_modes(self) -> None:
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            code = main([
+                "--config", str(EXAMPLE),
+                "--capacity-multipliers", "0.5,1",
+                "--monte-carlo-replications", "3",
+            ])
+        self.assertEqual(code, 2)
+        self.assertIn("separate analysis modes", errors.getvalue())
 
     def test_cli_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
