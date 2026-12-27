@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from main import main
+from nhse.monte_carlo import run_monte_carlo
 from nhse.simulation import (
     FacilityConfig,
     load_scenario,
@@ -16,7 +17,6 @@ from nhse.simulation import (
     run_scenario,
     simulate_facility,
     run_capacity_sensitivity,
-    run_monte_carlo,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
