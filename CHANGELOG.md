@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Add bounded, reproducible Monte Carlo replications with empirical metric distributions, seed schedules, and explicit interpretation limits.
+- Add CLI coverage and CI smoke validation for Monte Carlo reports.
+
 ### Improved
 
 - Reject duplicate JSON object keys and scenario files larger than 1 MiB.

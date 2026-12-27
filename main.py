@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
 
+from nhse.monte_carlo import run_monte_carlo
 from nhse.simulation import load_scenario, run_capacity_sensitivity, run_scenario
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "examples" / "scenario.json"
@@ -49,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="LIST",
         help="Run a capacity sensitivity analysis, e.g. 0.5,1,1.5,2.",
+    )
+    parser.add_argument(
+        "--monte-carlo-replications",
+        type=int,
+        default=None,
+        metavar="COUNT",
+        help="Run 2 to 100 seeded Monte Carlo replications and summarize metric variability.",
     )
     parser.add_argument(
         "--output",
@@ -97,10 +105,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.seed < 0 or args.seed > (2**63) - 1:
                 raise ValueError("--seed must be between 0 and 9223372036854775807.")
             scenario = replace(scenario, seed=args.seed)
-        if args.capacity_multipliers is None:
-            report = run_scenario(scenario)
-        else:
+        if args.capacity_multipliers is not None and args.monte_carlo_replications is not None:
+            raise ValueError("--capacity-multipliers and --monte-carlo-replications are separate analysis modes and cannot be combined.")
+        if args.monte_carlo_replications is not None:
+            report = run_monte_carlo(scenario, args.monte_carlo_replications)
+        elif args.capacity_multipliers is not None:
             report = run_capacity_sensitivity(scenario, args.capacity_multipliers)
+        else:
+            report = run_scenario(scenario)
         rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
         if args.output is None:
             sys.stdout.write(rendered)
