@@ -322,7 +322,7 @@ class MonteCarloTests(unittest.TestCase):
             "seed": 1,
             "facilities": [{
                 "name": "High Demand",
-                "arrival_rate_per_hour": 2500,
+                "arrival_rate_per_hour": 5000,
                 "service_time_minutes": 10,
                 "capacity": 1000,
             }],
